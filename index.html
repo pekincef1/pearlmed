@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0b6b7a">
+<meta name="theme-color" content="#123f55">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PearlMed">
@@ -19,12 +19,12 @@
 </head>
 <body>
 <header class="top"><div class="wrap">
- <h1 id="title">PearlMed</h1>
+ <div class="pick" id="pick"><h1><span id="title">PearlMed</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></h1><select id="sec" aria-label="Konu seç" hidden></select></div>
  <p class="sub" id="sub"></p>
  <p class="stat" role="status"><span class="dot" id="dot"></span><span id="stat"></span></p>
 </div></header>
 <main class="wrap">
- <section class="view" id="v-liste"><div id="tools" hidden><input id="ara" type="search" placeholder="Konu veya hoca ara" aria-label="Konu veya hoca ara"><div class="fil" id="fil"></div></div><div id="list"></div><div id="conn"></div></section>
+ <section class="view" id="v-liste"><div id="tools" hidden><div class="dizi" id="dizi"></div><input id="ara" type="search" placeholder="Konu veya hoca ara" aria-label="Konu veya hoca ara"><div class="fil" id="fil"></div></div><div id="list"></div><div id="conn"></div></section>
  <section class="view" id="v-ozet" hidden><div id="topic"></div></section>
  <section class="view" id="v-kart" hidden>
   <div class="deckbar"><b id="dcnt"></b><label><input type="checkbox" id="onlyno"> Yalnızca tekrar edilecekler</label></div>

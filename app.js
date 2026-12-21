@@ -14,6 +14,7 @@ idb.catch(()=>{});
 const store=async(mode,f)=>{const d=await idb;return new Promise((ok,no)=>{const t=d.transaction("konu",mode),r=f(t.objectStore("konu"));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})};
 const getPkg=id=>store("readonly",s=>s.get(id)), putPkg=p=>store("readwrite",s=>s.put(p));
 
+if(!ls.get("pm.sifir")){try{Object.keys(localStorage).filter(k=>/^pm\.[sk]\./.test(k)).forEach(k=>localStorage.removeItem(k))}catch{}ls.set("pm.sifir",1)}
 let conf=ls.get("pm.conf"), index=(ls.get("pm.index")||[]).filter(x=>x&&isId(x.id)), bad=[];
 let P=null, prog=null, cards={}, view="liste", ci=0, qi=0, ask=false, filt="hepsi";
 
@@ -39,10 +40,10 @@ function setStat(t,off){$("#stat").textContent=t;$("#dot").className="dot"+(off?
 function showStat(){
  const n=pending().length;
  if(!conf)return setStat("Henüz bağlanmadı",true);
- if(navigator.onLine===false)return setStat(n?"Çevrimdışı. Cevapların internet gelince gönderilecek":"Çevrimdışı. Çalışmaya devam edebilirsin",true);
- if(busy)return setStat("Eşitleniyor…");
+ if(navigator.onLine===false)return setStat(n?"İnternet yok. Cevapların telefonda, internet gelince Drive’a gider":"İnternet yok. Çalışmaya devam edebilirsin",true);
+ if(busy)return setStat("Drive’a bakılıyor…");
  if(lastErr)return setStat(lastErr,true);
- setStat(n?"Cevapların gönderilmeyi bekliyor":"Güncel, cevapların kaydedildi");
+ setStat(n?"Cevapların birazdan Drive’a kaydedilecek":"Her şey kaydedildi");
 }
 async function call(body,c=conf){
  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),60000);
@@ -80,7 +81,6 @@ async function sync(){
     if(!valid(x.k)){bad.push(x.id);continue}
     await putPkg(x.k);
     if(!index.some(y=>y.id===x.id))index.push({id:x.id,title:x.k.title,teacher:x.k.teacher,n:x.k.quiz.length});
-    if(x.eski&&!r.sonuc[x.id]){const p=loadProg(x.id);if(sig(p)==="[]"){p.tur=[x.eski];p.y=wrongN(x.k,x.eski);saveProg(x.id,p);again=true}}
    }
    index.sort((a,b)=>b.id.localeCompare(a.id));
    ls.set("pm.index",index);
@@ -91,22 +91,32 @@ async function sync(){
   if(bad.length)lastErr=`${bad.length} konu paketi okunamadı`;
  }catch(e){lastErr=e.code==="anahtar"?"Anahtar yanlış. Konular bölümünden yeniden bağlan":"Drive’a ulaşılamadı, tekrar denenecek"}
  busy=false;showStat();
- if(view==="liste")renderList();
+ if(!P&&index.length&&await open(index[0].id))for(const b of document.querySelectorAll(".tabs button"))b.disabled=false;
+ if(view==="liste")renderList();else fillSel();
  if(again){again=false;later(500)}
 }
 const later=ms=>{clearTimeout(timer);timer=setTimeout(sync,ms)};
 
 /* ---------- konu listesi ---------- */
+const pearl=x=>`<i class="inci ${x.s}" style="--p:${Math.round(x.done/x.n*100)}%"></i>`;
 function state(x){const p=loadProg(x.id),t=p.tur.length,n=Object.keys(p.tur[t-1]).length;return {t,done:n,y:p.y,s:n>=x.n?"bitti":n||t>1?"yarim":"yeni"}}
 const FIL={hepsi:"Hepsi",yeni:"Yeni",yarim:"Yarım",bitti:"Bitti"};
 function renderList(){
  const q=low($("#ara").value.trim()),all=index.map(x=>({...x,...state(x)}));
  $("#tools").hidden=!index.length;
  $("#fil").innerHTML=Object.entries(FIL).map(([k,v])=>`<button data-f="${k}" aria-pressed="${k===filt}">${v} ${k==="hepsi"?all.length:all.filter(x=>x.s===k).length}</button>`).join("");
+ const bit=all.filter(x=>x.s==="bitti").length;
+ $("#dizi").innerHTML=`<p><b>${bit}/${all.length} inci</b> · Bitirdiğin her konu bir inci olur.</p><div class="ip" aria-hidden="true">${all.slice().sort((a,b)=>(b.s==="bitti")-(a.s==="bitti")||b.done/b.n-a.done/a.n).map(x=>pearl(x)).join("")}</div>`;
  const show=all.filter(x=>(filt==="hepsi"||x.s===filt)&&(!q||low(x.title+" "+x.teacher).includes(q)));
- $("#list").innerHTML=show.map(x=>`<button class="day" data-id="${x.id}" ${x.id===P?.id?'aria-current="true"':""}><b>${esc(x.title)}</b><em class="${x.s}">${x.s==="yeni"?"Yeni":x.s==="bitti"?"Bitti":`${x.done}/${x.n}`}</em><span>${esc(x.teacher)}${x.done?` · ${x.y} yanlış`:""}${x.t>1?` · ${x.t}. tur`:""}</span></button>`).join("")||(index.length?'<div class="empty">Bu seçime uyan konu yok.</div>':conf?'<div class="empty">Konular indiriliyor…</div>':"");
- if(!$("#conn form")){if(conf)$("#conn").innerHTML=`<div class="box"><h2>Bağlantı</h2><p>Konular ve soru cevapların senin Google Drive’ınla eşitlenir. İnmiş konular internetsiz açılır.</p><div class="row"><button class="btn" id="now">Şimdi eşitle</button><button class="btn gh" id="edit">Bağlantıyı değiştir</button></div></div>`;else form()}
+ $("#list").innerHTML=show.map(x=>`<button class="day" data-id="${x.id}" ${x.id===P?.id?'aria-current="true"':""}>${pearl(x)}<b>${esc(x.title)}</b><em class="${x.s}">${x.s==="yeni"?"Yeni":x.s==="bitti"?"Bitti":`${x.done}/${x.n}`}</em><span>${esc(x.teacher)}${x.done?` · ${x.y} yanlış`:""}${x.t>1?` · ${x.t}. tur`:""}</span></button>`).join("")||(index.length?'<div class="empty">Bu seçime uyan konu yok.</div>':conf?'<div class="empty">Konular indiriliyor…</div>':"");
+ if(!$("#conn form")){if(!conf)form();else if(!$("#conn details"))$("#conn").innerHTML=`<details class="box"><summary>Bağlantı ayarları</summary><p>Yeni konular ve cevapların Drive’ınla kendiliğinden gidip gelir, bir düğmeye basman gerekmez.</p><div class="row"><button class="btn gh" id="now">Yeni konu var mı, şimdi bak</button><button class="btn gh" id="edit">Bağlantıyı değiştir</button></div></details>`}
 }
+function fillSel(){
+ const g={};index.forEach(x=>(g[x.teacher]??=[]).push(x));
+ $("#sec").innerHTML=Object.keys(g).sort((a,b)=>a.localeCompare(b,"tr")).map(t=>`<optgroup label="${esc(t)}">${g[t].sort((a,b)=>a.title.localeCompare(b.title,"tr")).map(x=>{const y=state(x);return `<option value="${x.id}">${esc(x.title)} (${y.s==="yeni"?"yeni":`${y.done}/${x.n}`})</option>`}).join("")}</optgroup>`).join("");
+ if(P)$("#sec").value=P.id;
+}
+$("#sec").onchange=async e=>{if(await open(e.target.value))show(view);else fillSel()};
 $("#ara").oninput=renderList;
 $("#fil").onclick=e=>{const b=e.target.closest("button");if(b){filt=b.dataset.f;renderList()}};
 $("#list").onclick=async e=>{const b=e.target.closest(".day");if(b&&await open(b.dataset.id))show("ozet")};
@@ -234,13 +244,13 @@ function show(v){
  if(!P)v="liste";view=v;
  for(const x of document.querySelectorAll(".view"))x.hidden=x.id!=="v-"+v;
  for(const b of document.querySelectorAll(".tabs button")){if(b.dataset.v===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");b.disabled=!P&&b.dataset.v!=="liste"}
- $("#title").textContent=v==="liste"?"PearlMed":P.title;$("#sub").textContent=v==="liste"?"":P.teacher;
- if(v==="liste")renderList();if(v==="kart")goCard(ci,true);scrollTo(0,0);
+ $("#title").textContent=v==="liste"?"PearlMed":P.title;$("#sub").textContent=v==="liste"?"":P.teacher;$("#pick").classList.toggle("on",v!=="liste");$("#sec").hidden=v==="liste";
+ if(v==="liste")renderList();else fillSel();if(v==="kart")goCard(ci,true);scrollTo(0,0);
 }
 document.querySelector(".tabs").onclick=e=>{const b=e.target.closest("button");if(b)show(b.dataset.v)};
 addEventListener("online",()=>{showStat();later(800)});addEventListener("offline",showStat);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden||pending().length)sync()});
 setInterval(()=>{if(!document.hidden&&(pending().length||lastErr))sync()},60000);
-(async()=>{const l=ls.get("pm.last");if(l&&index.some(x=>x.id===l))await open(l);show("liste");showStat();sync()})();
+(async()=>{const l=ls.get("pm.last");if(l&&index.some(x=>x.id===l))await open(l);if(!P&&index.length)await open(index[0].id);show("liste");showStat();sync()})();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
 }
