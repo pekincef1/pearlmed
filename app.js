@@ -4,17 +4,17 @@ const L="ABCDE";
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}};
-const isId=d=>/^\d{4}-\d{2}-\d{2}-(\d{2}|[A-Z])$/.test(d||"");
+const isId=d=>/^\d{4}-\d{2}-\d{2}-\d{2}$/.test(d||"");
 const valid=p=>p&&isId(p.id)&&p.title&&Array.isArray(p.blocks)&&Array.isArray(p.cards)&&Array.isArray(p.quiz)&&p.quiz.length&&p.quiz.every(q=>Array.isArray(q.o)&&q.o[q.a]!=null);
 const low=s=>String(s??"").toLocaleLowerCase("tr");
 
 /* ---------- cihazdaki veri: paketler IndexedDB'de, cevaplar localStorage'da ---------- */
-const idb=new Promise((ok,no)=>{const r=indexedDB.open("pearlmed",1);r.onupgradeneeded=()=>r.result.createObjectStore("konu",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const idb=new Promise((ok,no)=>{const r=indexedDB.open("pearlmed-2",1);r.onupgradeneeded=()=>r.result.createObjectStore("konu",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 idb.catch(()=>{});
 const store=async(mode,f)=>{const d=await idb;return new Promise((ok,no)=>{const t=d.transaction("konu",mode),r=f(t.objectStore("konu"));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})};
 const getPkg=id=>store("readonly",s=>s.get(id)), putPkg=p=>store("readwrite",s=>s.put(p));
 
-if(!ls.get("pm.sifir")){try{Object.keys(localStorage).filter(k=>/^pm\.[sk]\./.test(k)).forEach(k=>localStorage.removeItem(k))}catch{}ls.set("pm.sifir",1)}
+if(ls.get("pm.sifir")!==2){try{Object.keys(localStorage).filter(k=>/^pm\.([sk]\.|index$|last$)/.test(k)).forEach(k=>localStorage.removeItem(k));indexedDB.deleteDatabase("pearlmed")}catch{}ls.set("pm.sifir",2)}
 let conf=ls.get("pm.conf"), index=(ls.get("pm.index")||[]).filter(x=>x&&isId(x.id)), bad=[];
 let P=null, prog=null, cards={}, view="liste", ci=0, qi=0, ask=false, filt="hepsi";
 
@@ -41,9 +41,8 @@ function showStat(){
  const n=pending().length;
  if(!conf)return setStat("Henüz bağlanmadı",true);
  if(navigator.onLine===false)return setStat(n?"İnternet yok. Cevapların telefonda, internet gelince Drive’a gider":"İnternet yok. Çalışmaya devam edebilirsin",true);
- if(busy)return setStat("Drive’a bakılıyor…");
  if(lastErr)return setStat(lastErr,true);
- setStat(n?"Cevapların birazdan Drive’a kaydedilecek":"Her şey kaydedildi");
+ setStat(n?"Kaydediliyor…":"Kaydedildi");
 }
 async function call(body,c=conf){
  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),60000);
@@ -69,16 +68,18 @@ async function sync(){
  if(busy){again=true;return}
  busy=true;lastErr="";showStat();
  try{
-  for(const id of pending()){
+  if(conf.surum===2)for(const id of pending()){
    const k=await getPkg(id);if(!k)continue;
    const r=await call(report(k,id===P?.id?prog:loadProg(id)));
    await apply(id,r.tur);
   }
   for(let i=0;i<60;i++){
    const r=await call({action:"sync",have:index.map(x=>x.id).concat(bad)});
+   if(r.surum!==2)throw Object.assign(new Error(),{code:"surum"});
+   if(conf.surum!==2){conf.surum=2;ls.set("pm.conf",conf);again=pending().length>0}
    const neu=r.konular||[];
    for(const x of neu){
-    if(!valid(x.k)){bad.push(x.id);continue}
+    if(!valid(x.k)||x.k.id!==x.id){bad.push(x.id);continue}
     await putPkg(x.k);
     if(!index.some(y=>y.id===x.id))index.push({id:x.id,title:x.k.title,teacher:x.k.teacher,n:x.k.quiz.length});
    }
@@ -89,7 +90,7 @@ async function sync(){
    if(!r.more||!neu.length)break;
   }
   if(bad.length)lastErr=`${bad.length} konu paketi okunamadı`;
- }catch(e){lastErr=e.code==="anahtar"?"Anahtar yanlış. Konular bölümünden yeniden bağlan":"Drive’a ulaşılamadı, tekrar denenecek"}
+ }catch(e){lastErr=e.code==="surum"?"Köprünün yeni kodunu yapıştırman gerekiyor":e.code==="anahtar"?"Anahtar yanlış. Konular bölümünden yeniden bağlan":"Drive’a ulaşılamadı, tekrar denenecek"}
  busy=false;showStat();
  if(!P&&index.length&&await open(index[0].id))for(const b of document.querySelectorAll(".tabs button"))b.disabled=false;
  if(view==="liste")renderList();else fillSel();
@@ -109,7 +110,7 @@ function renderList(){
  $("#dizi").innerHTML=`<p><b>${bit}/${all.length} inci</b> · Bitirdiğin her konu bir inci olur.</p><div class="ip" aria-hidden="true">${all.slice().sort((a,b)=>(b.s==="bitti")-(a.s==="bitti")||b.done/b.n-a.done/a.n).map(x=>pearl(x)).join("")}</div>`;
  const show=all.filter(x=>(filt==="hepsi"||x.s===filt)&&(!q||low(x.title+" "+x.teacher).includes(q)));
  $("#list").innerHTML=show.map(x=>`<button class="day" data-id="${x.id}" ${x.id===P?.id?'aria-current="true"':""}>${pearl(x)}<b>${esc(x.title)}</b><em class="${x.s}">${x.s==="yeni"?"Yeni":x.s==="bitti"?"Bitti":`${x.done}/${x.n}`}</em><span>${esc(x.teacher)}${x.done?` · ${x.y} yanlış`:""}${x.t>1?` · ${x.t}. tur`:""}</span></button>`).join("")||(index.length?'<div class="empty">Bu seçime uyan konu yok.</div>':conf?'<div class="empty">Konular indiriliyor…</div>':"");
- if(!$("#conn form")){if(!conf)form();else if(!$("#conn details"))$("#conn").innerHTML=`<details class="box"><summary>Bağlantı ayarları</summary><p>Yeni konular ve cevapların Drive’ınla kendiliğinden gidip gelir, bir düğmeye basman gerekmez.</p><div class="row"><button class="btn gh" id="now">Yeni konu var mı, şimdi bak</button><button class="btn gh" id="edit">Bağlantıyı değiştir</button></div></details>`}
+ if(!$("#conn form")){if(!conf)form();else if(!$("#edit"))$("#conn").innerHTML=`<p class="alt"><button class="ln" id="edit">Bağlantıyı değiştir</button></p>`}
 }
 function fillSel(){
  const g={};index.forEach(x=>(g[x.teacher]??=[]).push(x));
@@ -145,7 +146,7 @@ function block(b){
 }
 function renderTopic(){
  const u=/^https:\/\/drive\.google\.com\//.test(P.pdfUrl||"");
- $("#topic").innerHTML=`<div class="thead"><p>${esc(P.pdf)} · slayt ${esc(P.slides)}</p>${u?`<a href="${esc(P.pdfUrl)}" target="_blank" rel="noopener">PDF’i aç</a>`:""}</div>${P.blocks.map(block).join("")}<div class="row"><button class="btn" id="tosinav">Sorulara geç</button></div>`;
+ $("#topic").innerHTML=`<div class="thead"><p>${esc(P.pdf)} · slayt ${esc(String(P.slides??"").replace(/^s\.\s*/,""))}</p>${u?`<a href="${esc(P.pdfUrl)}" target="_blank" rel="noopener">PDF’i aç</a>`:""}</div>${P.blocks.map(block).join("")}<div class="row"><button class="btn" id="tosinav">Sorulara geç</button></div>`;
 }
 $("#topic").onclick=e=>{if(e.target.id==="tosinav")show("sinav")};
 
@@ -221,15 +222,15 @@ function form(){
  $("#conn").innerHTML=`<form class="box"><h2>Drive’a bağlan</h2><p>Bunu bu cihazda yalnızca bir kez yaparsın.</p><label for="u">Köprü adresi</label><input id="u" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/…/exec"><label for="k">Anahtar</label><input id="k" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="err" id="cerr" role="alert"></p><div class="row"><button class="btn">Bağlan</button></div></form>`;
  if(conf)$("#u").value=conf.url;
 }
-$("#conn").onclick=e=>{if(e.target.id==="now"){bad=[];sync()}if(e.target.id==="edit")form()};
+$("#conn").onclick=e=>{if(e.target.id==="edit")form()};
 $("#conn").onsubmit=async e=>{
  e.preventDefault();
  const url=$("#u").value.trim(),key=$("#k").value.trim(),err=m=>$("#cerr").textContent=m,b=$("#conn .btn");
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url))return err("Adres https://script.google.com ile başlayıp /exec ile bitmeli.");
  if(!key)return err("Anahtarı da yapıştır.");
  err("");b.disabled=true;b.textContent="Deneniyor…";
- try{await call({action:"ping"},{url,key});conf={url,key};ls.set("pm.conf",conf);$("#conn").innerHTML="";navigator.storage?.persist?.();renderList();sync()}
- catch(x){b.disabled=false;b.textContent="Bağlan";err(x.code==="anahtar"?"Anahtar yanlış.":"Köprüye ulaşılamadı. Adresi ve dağıtımda erişimin “Herkes” olduğunu kontrol et.")}
+ try{const p=await call({action:"ping"},{url,key});if(p.surum!==2)throw {code:"surum"};conf={url,key,surum:2};ls.set("pm.conf",conf);$("#conn").innerHTML="";navigator.storage?.persist?.();renderList();sync()}
+ catch(x){b.disabled=false;b.textContent="Bağlan";err(x.code==="surum"?"Köprüde eski kod var. Yeni kodu yapıştırıp yeni sürüm olarak dağıt.":x.code==="anahtar"?"Anahtar yanlış.":"Köprüye ulaşılamadı. Adresi ve dağıtımda erişimin “Herkes” olduğunu kontrol et.")}
 };
 
 /* ---------- genel ---------- */
@@ -252,5 +253,5 @@ addEventListener("online",()=>{showStat();later(800)});addEventListener("offline
 document.addEventListener("visibilitychange",()=>{if(!document.hidden||pending().length)sync()});
 setInterval(()=>{if(!document.hidden&&(pending().length||lastErr))sync()},60000);
 (async()=>{const l=ls.get("pm.last");if(l&&index.some(x=>x.id===l))await open(l);if(!P&&index.length)await open(index[0].id);show("liste");showStat();sync()})();
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+if("serviceWorker" in navigator){const eski=navigator.serviceWorker.controller;navigator.serviceWorker.register("sw.js");navigator.serviceWorker.addEventListener("controllerchange",()=>{if(eski&&view==="liste"&&!$("#conn form"))location.reload()})}
 }
