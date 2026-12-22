@@ -8,15 +8,18 @@ const isId=d=>/^\d{4}-\d{2}-\d{2}-\d{2}$/.test(d||"");
 const valid=p=>p&&isId(p.id)&&p.title&&Array.isArray(p.blocks)&&Array.isArray(p.cards)&&Array.isArray(p.quiz)&&p.quiz.length&&p.quiz.every(q=>Array.isArray(q.o)&&q.o[q.a]!=null);
 const low=s=>String(s??"").toLocaleLowerCase("tr");
 
+
 /* ---------- cihazdaki veri: paketler IndexedDB'de, cevaplar localStorage'da ---------- */
 const idb=new Promise((ok,no)=>{const r=indexedDB.open("pearlmed-2",1);r.onupgradeneeded=()=>r.result.createObjectStore("konu",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 idb.catch(()=>{});
 const store=async(mode,f)=>{const d=await idb;return new Promise((ok,no)=>{const t=d.transaction("konu",mode),r=f(t.objectStore("konu"));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})};
 const getPkg=id=>store("readonly",s=>s.get(id)), putPkg=p=>store("readwrite",s=>s.put(p));
 
+
 if(ls.get("pm.sifir")!==2){try{Object.keys(localStorage).filter(k=>/^pm\.([sk]\.|index$|last$)/.test(k)).forEach(k=>localStorage.removeItem(k));indexedDB.deleteDatabase("pearlmed")}catch{}ls.set("pm.sifir",2)}
 let conf=ls.get("pm.conf"), index=(ls.get("pm.index")||[]).filter(x=>x&&isId(x.id)), bad=[];
 let P=null, prog=null, cards={}, view="liste", ci=0, qi=0, ask=false, filt="hepsi";
+
 
 /* prog.tur = [ {soruSırası: seçilen şık}, … ]  Her "0'dan çöz" yeni bir tur açar, eskiler silinmez. */
 const loadProg=id=>{const p=ls.get("pm.s."+id)||{};return {tur:Array.isArray(p.tur)&&p.tur.length?p.tur:[{}],y:p.y||0,sent:p.sent||"[]"}};
@@ -33,6 +36,7 @@ function merge(p,srv,k){
  if(k)p.y=wrongN(k,p.tur[p.tur.length-1]);
  return p;
 }
+
 
 /* ---------- eşitleme ---------- */
 let busy=false, again=false, timer=null, lastErr="";
@@ -98,18 +102,21 @@ async function sync(){
 }
 const later=ms=>{clearTimeout(timer);timer=setTimeout(sync,ms)};
 
+
 /* ---------- konu listesi ---------- */
 const pearl=x=>`<i class="inci ${x.s}" style="--p:${Math.round(x.done/x.n*100)}%"></i>`;
 function state(x){const p=loadProg(x.id),t=p.tur.length,n=Object.keys(p.tur[t-1]).length;return {t,done:n,y:p.y,s:n>=x.n?"bitti":n||t>1?"yarim":"yeni"}}
+let heroH="";
 const FIL={hepsi:"Hepsi",yeni:"Yeni",yarim:"Yarım",bitti:"Bitti"};
 function renderList(){
+ if(window.Tatli){if(!heroH)heroH=Tatli.hero();$("#tatli").innerHTML=heroH+Tatli.card()}
  const q=low($("#ara").value.trim()),all=index.map(x=>({...x,...state(x)}));
  $("#tools").hidden=!index.length;
  $("#fil").innerHTML=Object.entries(FIL).map(([k,v])=>`<button data-f="${k}" aria-pressed="${k===filt}">${v} ${k==="hepsi"?all.length:all.filter(x=>x.s===k).length}</button>`).join("");
  const bit=all.filter(x=>x.s==="bitti").length;
  $("#dizi").innerHTML=`<p><b>${bit}/${all.length} inci</b> · Bitirdiğin her konu bir inci olur.</p><div class="ip" aria-hidden="true">${all.slice().sort((a,b)=>(b.s==="bitti")-(a.s==="bitti")||b.done/b.n-a.done/a.n).map(x=>pearl(x)).join("")}</div>`;
  const show=all.filter(x=>(filt==="hepsi"||x.s===filt)&&(!q||low(x.title+" "+x.teacher).includes(q)));
- $("#list").innerHTML=show.map(x=>`<button class="day" data-id="${x.id}" ${x.id===P?.id?'aria-current="true"':""}>${pearl(x)}<b>${esc(x.title)}</b><em class="${x.s}">${x.s==="yeni"?"Yeni":x.s==="bitti"?"Bitti":`${x.done}/${x.n}`}</em><span>${esc(x.teacher)}${x.done?` · ${x.y} yanlış`:""}${x.t>1?` · ${x.t}. tur`:""}</span></button>`).join("")||(index.length?'<div class="empty">Bu seçime uyan konu yok.</div>':conf?'<div class="empty">Konular indiriliyor…</div>':"");
+ $("#list").innerHTML=show.map(x=>`<button class="day" data-id="${x.id}" ${x.id===P?.id?'aria-current="true"':""}>${pearl(x)}<b>${esc(x.title)}</b><em class="${x.s}">${x.s==="yeni"?"Yeni":x.s==="bitti"?"Bitti":`${x.done}/${x.n}`}</em><span>${esc(x.teacher)}${x.done?` · ${x.y} yanlış`:""}${x.t>1?` · ${x.t}. tur`:""}</span></button>`).join("")||(index.length?'<div class="empty">Bu seçime uyan konu yok.</div>':conf?`<div class="empty">${window.Tatli?`<div class="emk">${Tatli.SVG.ceku}</div>`:""}Ceku konuları getiriyor…</div>`:"");
  if(!$("#conn form")){if(!conf)form();else if(!$("#edit"))$("#conn").innerHTML=`<p class="alt"><button class="ln" id="edit">Bağlantıyı değiştir</button></p>`}
 }
 function fillSel(){
@@ -121,6 +128,7 @@ $("#sec").onchange=async e=>{if(await open(e.target.value))show(view);else fillS
 $("#ara").oninput=renderList;
 $("#fil").onclick=e=>{const b=e.target.closest("button");if(b){filt=b.dataset.f;renderList()}};
 $("#list").onclick=async e=>{const b=e.target.closest(".day");if(b&&await open(b.dataset.id))show("ozet")};
+
 
 /* ---------- özet ---------- */
 const AR='<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 11h14M12 5l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -150,6 +158,7 @@ function renderTopic(){
 }
 $("#topic").onclick=e=>{if(e.target.id==="tosinav")show("sinav")};
 
+
 /* ---------- kartlar (işaretler yalnızca bu cihazda, kayda gitmez) ---------- */
 let list=[];
 const mk=m=>m===1?"✓ Biliyordum":m===0?"↻ Tekrar":"";
@@ -175,6 +184,7 @@ function mark(v){
  $("#deck").children[ci].querySelector(".m").textContent=mk(v);goCard(ci+1);
 }
 $("#cyes").onclick=()=>mark(1);$("#cno").onclick=()=>mark(0);$("#onlyno").onchange=()=>P&&renderDeck();
+
 
 /* ---------- sınav ---------- */
 const firstBlank=()=>{const t=cur(),i=P.quiz.findIndex((_,i)=>t[i]==null);return i<0?P.quiz.length:i};
@@ -206,7 +216,9 @@ $("#quiz").onclick=e=>{
  const a=b.dataset.a;
  if(b.dataset.k!=null){
   cur()[qi]=+b.dataset.k;ask=false;prog.y=wrongN(P,cur());
-  saveProg(P.id,prog);counts();showStat();later(4000);return renderQuiz();
+  saveProg(P.id,prog);counts();showStat();later(4000);
+  if(window.Tatli){const t=cur(),n=Object.keys(t).length;try{if(n===P.quiz.length)Tatli.finished(Math.round((n-wrongN(P,t))/n*100));else Tatli.answered(+b.dataset.k===P.quiz[qi].a)}catch{}}
+  return renderQuiz();
  }
  if(a==="sor"||a==="vaz"){ask=a==="sor";return renderQuiz()}
  if(a==="sifir"){prog.tur.push({});prog.y=0;ask=false;saveProg(P.id,prog);counts();qi=0}
@@ -216,6 +228,7 @@ $("#quiz").onclick=e=>{
  if(a==="kalan")qi=firstBlank();
  renderQuiz();scrollTo(0,0);
 };
+
 
 /* ---------- bağlantı ---------- */
 function form(){
@@ -229,9 +242,31 @@ $("#conn").onsubmit=async e=>{
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url))return err("Adres https://script.google.com ile başlayıp /exec ile bitmeli.");
  if(!key)return err("Anahtarı da yapıştır.");
  err("");b.disabled=true;b.textContent="Deneniyor…";
- try{const p=await call({action:"ping"},{url,key});if(p.surum!==2)throw {code:"surum"};conf={url,key,surum:2};ls.set("pm.conf",conf);$("#conn").innerHTML="";navigator.storage?.persist?.();renderList();sync()}
+ try{const p=await call({action:"ping"},{url,key});if(p.surum!==2)throw {code:"surum"};conf={url,key,surum:2};ls.set("pm.conf",conf);saveConfForSW();$("#conn").innerHTML="";navigator.storage?.persist?.();renderList();sync()}
  catch(x){b.disabled=false;b.textContent="Bağlan";err(x.code==="surum"?"Köprüde eski kod var. Yeni kodu yapıştırıp yeni sürüm olarak dağıt.":x.code==="anahtar"?"Anahtar yanlış.":"Köprüye ulaşılamadı. Adresi ve dağıtımda erişimin “Herkes” olduğunu kontrol et.")}
 };
+
+
+/* ---------- bildirim (Web Push) ---------- */
+const b64b=s=>{s=s.replace(/-/g,"+").replace(/_/g,"/");const r=atob(s+"===".slice((s.length+3)%4));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function saveConfForSW(){try{if(conf)await (await caches.open("pearlmed-conf")).put("conf",new Response(JSON.stringify({url:conf.url,key:conf.key})))}catch{}}
+async function enablePush(btn){
+ if(!conf)return setStat("Önce Drive’a bağlan",true);
+ btn.disabled=true;btn.textContent="Açılıyor…";
+ try{
+  if(await Notification.requestPermission()!=="granted")throw {m:"Bildirim izni verilmedi. Ayarlar > Bildirimler > PearlMed’den açabilirsin."};
+  const v=await call({action:"vapid"}).catch(e=>{throw {m:e.code==="kurulum"?"Köprüde önce “bildirimKur” çalıştırılmalı.":e.code==="istek"?"Köprünün yeni kodunu yapıştırman gerekiyor.":"Köprüye ulaşılamadı, internet gelince tekrar dene."}});
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64b(v.k)});
+  await call({action:"abone",sub:sub.toJSON()});
+  await saveConfForSW();ls.set("pm.push",sub.endpoint);
+  if(window.Tatli)Tatli.toast?.("🔔 Bildirimler açık! Ömüç akşamları seni dürtecek 💜");
+ }catch(e){setStat(e.m||"Bildirim açılamadı",true)}
+ renderList();
+}
+document.addEventListener("click",e=>{const b=e.target.closest("#bildirimAc");if(b)enablePush(b)});
+
 
 /* ---------- genel ---------- */
 function counts(){if(!P)return;$("#kc").textContent=`${P.cards.filter((_,i)=>cards[i]===1).length}/${P.cards.length}`;$("#sc").textContent=`${Object.keys(cur()).length}/${P.quiz.length}`}
@@ -252,6 +287,7 @@ document.querySelector(".tabs").onclick=e=>{const b=e.target.closest("button");i
 addEventListener("online",()=>{showStat();later(800)});addEventListener("offline",showStat);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden||pending().length)sync()});
 setInterval(()=>{if(!document.hidden&&(pending().length||lastErr))sync()},60000);
+saveConfForSW();
 (async()=>{const l=ls.get("pm.last");if(l&&index.some(x=>x.id===l))await open(l);if(!P&&index.length)await open(index[0].id);show("liste");showStat();sync()})();
 if("serviceWorker" in navigator){const eski=navigator.serviceWorker.controller;navigator.serviceWorker.register("sw.js");navigator.serviceWorker.addEventListener("controllerchange",()=>{if(eski&&view==="liste"&&!$("#conn form"))location.reload()})}
 }

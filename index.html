@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#123f55">
+<meta name="theme-color" content="#6b2fa3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PearlMed">
@@ -24,7 +24,7 @@
  <p class="stat" role="status"><span class="dot" id="dot"></span><span id="stat"></span></p>
 </div></header>
 <main class="wrap">
- <section class="view" id="v-liste"><div id="tools" hidden><div class="dizi" id="dizi"></div><input id="ara" type="search" placeholder="Konu veya hoca ara" aria-label="Konu veya hoca ara"><div class="fil" id="fil"></div></div><div id="list"></div><div id="conn"></div></section>
+ <section class="view" id="v-liste"><div id="tatli"></div><div id="tools" hidden><div class="dizi" id="dizi"></div><input id="ara" type="search" placeholder="Konu veya hoca ara" aria-label="Konu veya hoca ara"><div class="fil" id="fil"></div></div><div id="list"></div><div id="conn"></div></section>
  <section class="view" id="v-ozet" hidden><div id="topic"></div></section>
  <section class="view" id="v-kart" hidden>
   <div class="deckbar"><b id="dcnt"></b><label><input type="checkbox" id="onlyno"> Yalnızca tekrar edilecekler</label></div>
@@ -39,6 +39,7 @@
  <button data-v="kart"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="13" height="11" rx="2"/><path d="M8 5h10a2 2 0 0 1 2 2v8"/></svg><span>Kartlar <small id="kc"></small></span></button>
  <button data-v="sinav"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m8.500 12 2.500 2.500 4.500-5"/></svg><span>Sınav <small id="sc"></small></span></button>
 </nav>
+<script src="tatli.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
