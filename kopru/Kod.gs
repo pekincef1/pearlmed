@@ -194,7 +194,7 @@ function bildirimKur() {
   const p = ozellik_();
   if (!p.getProperty('VAPID_D')) {
     let d;
-    do { d = BigInt('0x' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '')) % (EC.n - 1n) + 1n; } while (d <= 0n);
+    do { d = BigInt('0x' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '')) % (EC.n - BigInt(1)) + BigInt(1); } while (d <= BigInt(0));
     const Q = EC.mul(d, EC.G);
     p.setProperties({ VAPID_D: d.toString(16), VAPID_PUB: b64u_([4].concat(n2b_(Q[0]), n2b_(Q[1]))) });
   }
@@ -250,9 +250,9 @@ const abonelar_ = () => JSON.parse(ozellik_().getProperty('ABONE') || '[]');
 function hatirlat() {
   const s = seriDurumu_();
   if (s.bugun) return; // bugün çalıştı, rahatsız etme
-  const geç = Number(Utilities.formatDate(new Date(), TZ, 'H')) >= 22, n = s.seri;
+  const gec = Number(Utilities.formatDate(new Date(), TZ, 'H')) >= 22, n = s.seri;
   const m = n
-    ? (geç ? ['🔥 ' + n + ' günlük serin gece yarısı sönecek! Tek bir soru yeter İnci 🥺',
+    ? (gec ? ['🔥 ' + n + ' günlük serin gece yarısı sönecek! Tek bir soru yeter İnci 🥺',
               'Ömüç uyumadan son kez hatırlatıyor: ' + n + ' günlük seri tehlikede 🔥',
               'Ceku kapının önünde bekliyor: ' + n + ' gün boşa gitmesin 🐾']
            : ['🔥 ' + n + ' günlük serin seni bekliyor İnci!',
@@ -303,22 +303,22 @@ function b2n_(a) { return BigInt('0x' + (a.map(x => (x & 255).toString(16).padSt
 
 /* ---------- P-256 ECDSA (ES256) ---------- */
 const EC = (() => {
-  const p = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
-  const n = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
-  const a = p - 3n;
-  const G = [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n];
-  const md = (x, m) => { const r = x % m; return r < 0n ? r + m : r; };
-  function inv(x, m) { let [a0, b0, x0, x1] = [md(x, m), m, 1n, 0n]; while (b0) { const q = a0 / b0; [a0, b0] = [b0, a0 - q * b0]; [x0, x1] = [x1, x0 - q * x1]; } return md(x0, m); }
+  const p = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
+  const n = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+  const a = p - BigInt(3);
+  const G = [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')];
+  const md = (x, m) => { const r = x % m; return r < BigInt(0) ? r + m : r; };
+  function inv(x, m) { let [a0, b0, x0, x1] = [md(x, m), m, BigInt(1), BigInt(0)]; while (b0) { const q = a0 / b0; [a0, b0] = [b0, a0 - q * b0]; [x0, x1] = [x1, x0 - q * x1]; } return md(x0, m); }
   function add(P, Q) {
     if (!P) return Q; if (!Q) return P;
-    if (P[0] === Q[0] && md(P[1] + Q[1], p) === 0n) return null;
+    if (P[0] === Q[0] && md(P[1] + Q[1], p) === BigInt(0)) return null;
     const l = P[0] === Q[0] && P[1] === Q[1]
-      ? md((3n * P[0] * P[0] + a) * inv(2n * P[1], p), p)
+      ? md((BigInt(3) * P[0] * P[0] + a) * inv(BigInt(2) * P[1], p), p)
       : md((Q[1] - P[1]) * inv(Q[0] - P[0], p), p);
     const x = md(l * l - P[0] - Q[0], p);
     return [x, md(l * (P[0] - x) - P[1], p)];
   }
-  function mul(k, P) { let R = null, A = P; while (k > 0n) { if (k & 1n) R = add(R, A); A = add(A, A); k >>= 1n; } return R; }
+  function mul(k, P) { let R = null, A = P; while (k > BigInt(0)) { if (k & BigInt(1)) R = add(R, A); A = add(A, A); k >>= BigInt(1); } return R; }
   const sha = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(x => x & 255);
   const hmac = (msg, key) => Utilities.computeHmacSha256Signature(sgn_(msg), sgn_(key)).map(x => x & 255);
   function sign(d, msg) {
